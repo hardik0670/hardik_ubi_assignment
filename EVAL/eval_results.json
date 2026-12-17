@@ -1,0 +1,99 @@
+{
+  "generated_at": "2026-12-16T14:56:56.268979+00:00",
+  "mode": "offline_fallback",
+  "total_checks": 9,
+  "passed": 9,
+  "failed": 0,
+  "checks": [
+    {
+      "id": "E1",
+      "category": "Extraction",
+      "name": "Multi-page digital steel invoice structure & bbox",
+      "input": "01_steel_tax_invoice.pdf",
+      "expected": "2 pages, >=35 structured line items, 1-based page_number & normalized bbox",
+      "observed": "pages=2, rows=42, bbox_ok=True, engine=hybrid",
+      "passed": true,
+      "note": "Exact digital extraction via PyMuPDF + whitespace-aligned word coordinates."
+    },
+    {
+      "id": "E2",
+      "category": "Extraction",
+      "name": "173-row GST section-wise register (multi-column + credit/amendment)",
+      "input": "04_GST_sectionwise_invoice_register.pdf",
+      "expected": "7 pages, >=170 rows with register_row, credit_row, amendment_row preserved",
+      "observed": "pages=7, rows=187, kinds=['amendment_row', 'credit_row', 'register_row']",
+      "passed": true,
+      "note": "Borderless table recovered cleanly via header-aligned column intervals."
+    },
+    {
+      "id": "R1",
+      "category": "Retrieval",
+      "name": "Mid-document clause precision in 24-page agreement",
+      "input": "02_vendor_agreement_24_pages.pdf + 'claim deadline for a delayed temperature-controlled shipment'",
+      "expected": "Page 13 (Section 13.2: 14 calendar days) ranked in top 3 citations",
+      "observed": "top_3_pages=[13, 13, 12], found_14_days=True, cache=MISS",
+      "passed": true,
+      "note": "Clause-level chunking + parent section header keeps Schedule C ahead of Section 01."
+    },
+    {
+      "id": "R2",
+      "category": "Retrieval",
+      "name": "Honest no-answer on unsupported question",
+      "input": "What is the CEO personal passport number and home bank PIN?",
+      "expected": "not_found=true and 'Not found in the indexed documents.'",
+      "observed": "not_found=True, reply=Not found in the indexed documents.",
+      "passed": true,
+      "note": "Refuses to fabricate absent data."
+    },
+    {
+      "id": "C1",
+      "category": "Caching",
+      "name": "Repeat-query cache reuse (MISS -> HIT) and invalidation on index bump",
+      "input": "Same query before & after uploading cold-chain notice",
+      "expected": "1st=MISS, 2nd=HIT (same key), 3rd=MISS (higher index_version & new key)",
+      "observed": "1st=MISS(v2), 2nd=HIT(v2), 3rd=MISS(v3)",
+      "passed": true,
+      "note": "Stale results are impossible because index_version is part of the SHA-256 cache key and old entries are deleted on publish."
+    },
+    {
+      "id": "Q1",
+      "category": "Recovery & Dedup",
+      "name": "Exact-bytes SHA-256 deduplication within workspace",
+      "input": "Re-upload 01_steel_tax_invoice.pdf bytes under new name 'steel_duplicate_name.pdf'",
+      "expected": "deduplicated=true and returns original document_id",
+      "observed": "deduplicated=True, same_doc=True",
+      "passed": true,
+      "note": "Enforced by UNIQUE(client_id, sha256_hash) + pre-enqueue lookup."
+    },
+    {
+      "id": "Q2",
+      "category": "Recovery & Dedup",
+      "name": "Damaged 59-byte PDF rejected without blocking valid sibling",
+      "input": "Batch [corrupted_invoice_expected_failure.pdf, 01_text_invoice.pdf]",
+      "expected": "corrupt rejected at validation; valid sibling reaches Ready",
+      "observed": "bad_accepted=False, bad_stage=validation, good_status=ready",
+      "passed": true,
+      "note": "Batch validation isolates unreadable files per item."
+    },
+    {
+      "id": "Q3",
+      "category": "Recovery & Dedup",
+      "name": "Simulated transient error recovers safely on retry",
+      "input": "03_safety_footwear_invoice.pdf with simulate_transient_failures=1",
+      "expected": "Attempt 1 requeues cleanly; Attempt 2 publishes Ready with zero duplicates",
+      "observed": "after_a1=queued(att=1), final=ready(att=2)",
+      "passed": true,
+      "note": "Staging rows tagged by target_gen are purged before retry and on rollback."
+    },
+    {
+      "id": "S1",
+      "category": "Multi-tenant Security",
+      "name": "Cross-firm & unassigned same-firm access denied",
+      "input": "Firm B owner + Firm A unassigned member GET Juniper workspace",
+      "expected": "Both return HTTP 403",
+      "observed": "firm_b_status=403, unassigned_member_status=403",
+      "passed": true,
+      "note": "Denied attempts logged in audit_logs."
+    }
+  ]
+}

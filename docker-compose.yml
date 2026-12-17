@@ -1,0 +1,55 @@
+# Local full-stack setup matching production separation:
+# - Postgres 16 with pgvector (vector search + tsvector BM25 + SKIP LOCKED queue)
+# - FastAPI web service (serves API + built React SPA)
+# - Dedicated standalone worker service (independent scaling!)
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_dev_password
+      POSTGRES_DB: practice_desk
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d practice_desk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres_dev_password@postgres:5432/practice_desk
+      RUN_IN_PROCESS_WORKER: "false"
+      STORAGE_BACKEND: db
+      SEED_DEMO_DATA: "true"
+      APP_PORT: "7860"
+    ports:
+      - "7860:7860"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker_main"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres_dev_password@postgres:5432/practice_desk
+      WORKER_CONCURRENCY: "2"
+      MAX_ACTIVE_JOBS_PER_FIRM: "2"
+      STORAGE_BACKEND: db
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
