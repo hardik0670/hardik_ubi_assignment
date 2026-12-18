@@ -1,13 +1,3 @@
----
-title: Practice Desk
-emoji: 📄
-colorFrom: gray
-colorTo: slate
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # Practice Desk — Document Intelligence for Accountants
 
 A self-serve, multi-tenant SaaS prototype built for the **UBI SDE Take-Home Assignment**. Accounting practices can sign up, create client workspaces, assign accountants/client users, upload mixed document batches (digital PDFs, dense tables, 24-page agreements, handwritten/rotated scans), inspect traceable structured extractions with bounding-box overlays, and ask cited questions without mixing up firms or clients.
@@ -111,20 +101,29 @@ python tests/run_eval.py
 
 ---
 
-## Free-Tier Deployment (Hugging Face Spaces + Neon Postgres, \$0)
+## Free-Tier Deployment (Render Free + Neon Postgres, \$0, No Credit Card)
 
-1. Create a free **Neon** Postgres project (no credit card), copy the `postgresql://...` connection string, and ensure `pgvector` is supported (enabled automatically by `init_db()`).
-2. Create a new **Docker Space** on Hugging Face (Free CPU Basic: 2 vCPU / 16 GB RAM).
-3. Push this repository (or connect GitHub). The included `Dockerfile` builds the React SPA, installs Tesseract OCR fallback, and serves on port `7860`.
-4. Add Space **Secrets / Variables**:
+1. Your **Neon Free Postgres** database (`pgvector` + `tsvector`) stores all metadata, chunks, and uploaded file blobs persistently (no 30-day expiry).
+2. On **https://dashboard.render.com** → **New +** → **Web Service** → connect `https://github.com/hardik0670/hardik_ubi_assignment`.
+   - Runtime: **Docker** (auto-detected from `Dockerfile`)
+   - Instance Type: **Free** (512 MB RAM, \$0, no card required)
+   - Health Check Path: `/api/health`
+3. Add these **Environment Variables** in Render:
    - `APP_ENV=production`
    - `JWT_SECRET=<32+ random characters>`
-   - `DATABASE_URL=<Neon Postgres URI>`
+   - `DATABASE_URL=<Neon Postgres URI from your .env>`
    - `GEMINI_API_KEY=<Google AI Studio key>`
+   - `GEMINI_MODEL=gemini-3.5-flash-lite`
+   - `GEMINI_FALLBACK_MODELS=gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-3.6-flash`
+   - `GEMINI_MIN_INTERVAL_SECONDS=4.2`
    - `STORAGE_BACKEND=db`
    - `RUN_IN_PROCESS_WORKER=true`
+   - `WORKER_CONCURRENCY=1`
+   - `MAX_ACTIVE_JOBS_PER_FIRM=1`
+   - `CACHE_TTL_SECONDS=3600`
    - `SEED_DEMO_DATA=true`
    - `SEED_DEMO_FIXTURES=true` *(optional: auto-ingests demo fixtures on first boot)*
+4. Click **Create Web Service**. Render injects `PORT` automatically and serves both the API and React SPA from one URL.
 
 ---
 
