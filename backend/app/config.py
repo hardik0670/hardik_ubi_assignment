@@ -50,12 +50,26 @@ class Settings(BaseSettings):
 
     # Gemini API (optional free tier; empty = offline fallback)
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    # Comma-separated automatic failover chain when primary model hits 429/503/quota
+    gemini_fallback_models: str = "gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-3.6-flash"
+    # Client-side per-model pacing to stay safely under 15 RPM free-tier limit
+    gemini_min_interval_seconds: float = 4.2
+    gemini_per_model_cooldown_seconds: int = 65
     gemini_embedding_model: str = "gemini-embedding-001"
     embedding_dim: int = 768
     gemini_timeout_seconds: int = 45
-    circuit_breaker_threshold: int = 4
-    circuit_breaker_cooldown_seconds: int = 60
+    circuit_breaker_threshold: int = 6
+    circuit_breaker_cooldown_seconds: int = 45
+
+    @property
+    def gemini_model_chain(self) -> List[str]:
+        chain = [self.gemini_model.strip()] if self.gemini_model.strip() else []
+        for m in self.gemini_fallback_models.split(","):
+            nm = m.strip()
+            if nm and nm not in chain:
+                chain.append(nm)
+        return chain
 
     # Cache
     cache_ttl_seconds: int = 600

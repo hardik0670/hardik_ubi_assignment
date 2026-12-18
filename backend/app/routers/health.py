@@ -58,6 +58,7 @@ def metrics(db: Session = Depends(get_db)):
         },
         "providers": {
             "gemini_model": settings.gemini_model if settings.gemini_api_key.strip() else "disabled",
+            "gemini_fallback_models": settings.gemini_model_chain[1:] if settings.gemini_api_key.strip() else [],
             "embedding_model": settings.gemini_embedding_model if settings.gemini_api_key.strip() else "local-hash-256",
             "tesseract_available": shutil.which("tesseract") is not None,
         },
