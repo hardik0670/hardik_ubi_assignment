@@ -496,14 +496,22 @@ def drain_one_job(worker_id: str = "sync-worker") -> bool:
 
 
 class BackgroundWorkerPool:
-    """Manages daemon threads polling the persistent DB job queue."""
+    """Manages daemon threads executing jobs from the persistent DB queue.
+    Event-driven when idle so serverless Postgres (e.g. Neon Free) can scale to zero
+    instead of burning monthly CU-hours on empty polling queries."""
 
-    def __init__(self, concurrency: int = 2) -> None:
+    def __init__(self, concurrency: int = 2, poll_when_idle: bool = False) -> None:
         self.concurrency = max(1, concurrency)
+        self.poll_when_idle = poll_when_idle
         self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
         self._threads: list[threading.Thread] = []
         self._host = socket.gethostname()
         self._pid = os.getpid()
+
+    def wake(self) -> None:
+        """Signal idle worker threads immediately when a job is enqueued or retried."""
+        self._wake_event.set()
 
     def start(self) -> None:
         if self._threads:
@@ -515,44 +523,77 @@ class BackgroundWorkerPool:
             db.close()
 
         self._stop_event.clear()
+        self._wake_event.set()  # Run one startup sweep to process any persisted queued jobs
         for i in range(self.concurrency):
             wid = f"{self._host}-{self._pid}-w{i + 1}"
             t = threading.Thread(target=self._loop, args=(wid,), name=f"pd-worker-{i + 1}", daemon=True)
             t.start()
             self._threads.append(t)
-        logger.info("Started background worker pool with %d worker thread(s)", self.concurrency)
+        logger.info("Started event-driven background worker pool with %d worker thread(s)", self.concurrency)
 
     def stop(self, timeout: float = 5.0) -> None:
         self._stop_event.set()
+        self._wake_event.set()
         for t in self._threads:
             t.join(timeout=timeout)
         self._threads.clear()
 
+    def _next_retry_wait(self) -> Optional[float]:
+        """If any jobs are still queued (waiting for backoff) or processing, return seconds until next check."""
+        db = SessionLocal()
+        try:
+            now = _utcnow()
+            next_job = (
+                db.query(IngestionJob.next_run_at)
+                .filter(IngestionJob.status == "queued")
+                .order_by(IngestionJob.next_run_at.asc())
+                .first()
+            )
+            if next_job and next_job[0] is not None:
+                dt = _as_utc(next_job[0])
+                if dt is not None:
+                    return max(0.5, min(60.0, (dt - now).total_seconds()))
+            has_processing = db.query(IngestionJob.id).filter(IngestionJob.status == "processing").first() is not None
+            if has_processing:
+                return 30.0
+            return None
+        finally:
+            db.close()
+
     def _loop(self, worker_id: str) -> None:
         settings = get_settings()
-        last_sweep = time.monotonic()
         while not self._stop_event.is_set():
+            # When in-process and queue is empty, block silently (timeout=None) so serverless DB scales to zero.
+            # Standalone worker processes (separate container) pass poll_when_idle=True to check cross-process enqueues.
+            idle_timeout = settings.worker_poll_interval_seconds if self.poll_when_idle else None
+            self._wake_event.wait(timeout=idle_timeout)
+            if self._stop_event.is_set():
+                break
+            self._wake_event.clear()
+
             try:
-                if time.monotonic() - last_sweep > 30:
+                while not self._stop_event.is_set():
                     db = SessionLocal()
                     try:
                         recover_expired_leases(db)
+                        job_id = _claim_next_job(db, worker_id)
                     finally:
                         db.close()
-                    last_sweep = time.monotonic()
 
-                db = SessionLocal()
-                try:
-                    job_id = _claim_next_job(db, worker_id)
-                finally:
-                    db.close()
+                    if job_id:
+                        process_job(job_id)
+                        continue
 
-                if job_id:
-                    process_job(job_id)
-                    continue
+                    wait_s = self._next_retry_wait()
+                    if wait_s is None:
+                        # Queue completely drained -> sleep silently so serverless DB can scale to zero
+                        break
+                    # Wait for either backoff expiry or a new job wake signal
+                    if self._wake_event.wait(timeout=max(settings.worker_poll_interval_seconds, wait_s)):
+                        self._wake_event.clear()
             except Exception as exc:
                 logger.exception("Worker loop error (%s): %s", worker_id, exc)
-            self._stop_event.wait(settings.worker_poll_interval_seconds)
+                self._stop_event.wait(2.0)
 
 
-worker_pool = BackgroundWorkerPool(concurrency=get_settings().worker_concurrency)
+worker_pool = BackgroundWorkerPool(concurrency=get_settings().worker_concurrency, poll_when_idle=False)

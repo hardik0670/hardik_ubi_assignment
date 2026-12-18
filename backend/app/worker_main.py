@@ -16,7 +16,7 @@ def main() -> None:
     """Standalone worker process entrypoint (used with docker-compose or multi-node deployments)."""
     settings = get_settings()
     init_db()
-    pool = BackgroundWorkerPool(concurrency=settings.worker_concurrency)
+    pool = BackgroundWorkerPool(concurrency=settings.worker_concurrency, poll_when_idle=True)
     pool.start()
     logger.info("Standalone Practice Desk worker running (concurrency=%d)", settings.worker_concurrency)
 

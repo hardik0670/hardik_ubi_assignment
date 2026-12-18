@@ -34,6 +34,7 @@ from app.schemas import (
 )
 from app.services.cache import query_cache
 from app.services.extractor import render_crop_png, render_page_png
+from app.services.queue_worker import worker_pool
 from app.services.validator import validate_upload
 from app.storage import build_storage_key, delete_bytes, get_bytes, put_bytes
 
@@ -231,6 +232,8 @@ async def upload_documents(
             )
         )
 
+    if any(r.accepted and not r.deduplicated for r in results):
+        worker_pool.wake()
     return UploadBatchResponse(firm_id=ctx.firm_id, client_id=ctx.client_id, results=results)
 
 
@@ -557,6 +560,7 @@ def retry_document_job(
     db.commit()
     db.refresh(doc)
     db.refresh(job)
+    worker_pool.wake()
     return _doc_to_out(doc, job)
 
 
