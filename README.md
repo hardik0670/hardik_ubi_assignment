@@ -1,3 +1,13 @@
+---
+title: Practice Desk
+emoji: 📄
+colorFrom: gray
+colorTo: slate
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Practice Desk — Document Intelligence for Accountants
 
 A self-serve, multi-tenant SaaS prototype built for the **UBI SDE Take-Home Assignment**. Accounting practices can sign up, create client workspaces, assign accountants/client users, upload mixed document batches (digital PDFs, dense tables, 24-page agreements, handwritten/rotated scans), inspect traceable structured extractions with bounding-box overlays, and ask cited questions without mixing up firms or clients.
