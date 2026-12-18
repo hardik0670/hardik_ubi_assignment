@@ -273,6 +273,12 @@ export const AuthView: React.FC<Props> = ({ onAuthenticated }) => {
           </div>
         </section>
       </div>
+
+      <div className="landing-author">
+        <span>Built by <strong>Hardik Khatri</strong></span>
+        <span className="subtle">·</span>
+        <a href="mailto:hardik.124294@stu.upes.ac.in">hardik.124294@stu.upes.ac.in</a>
+      </div>
     </div>
   );
 };
