@@ -1,7 +1,7 @@
 # Evaluation Report & Implementation Note — Practice Desk
 
-- **Generated:** `2026-12-16T14:56:56.268979+00:00`
-- **Mode:** `offline_fallback` (run with `GEMINI_API_KEY` set for Vision OCR + Gemini answer synthesis)
+- **Generated:** `2026-12-18T08:42:23.685293+00:00`
+- **Mode:** `gemini` (run with `GEMINI_API_KEY` set for Vision OCR + Gemini answer synthesis)
 - **Score:** **9 / 9 checks passed**
 
 ## Repeatable Checks
@@ -24,6 +24,19 @@
 - **Traceability & null-vs-zero fidelity:** Every extracted field, row, and flag carries `document_id`, 1-based `page_number`, normalized upright `bbox [0..1]`, and `text_anchor`. Missing numbers remain `null` instead of `0`, and reconciliation mismatches are surfaced as `reconciliation_mismatch` flags without silently altering totals.
 - **Search & cache correctness:** Hybrid `BM25` (`FTS5` / Postgres `tsvector`) + dense vector cosine (`local-hash` / `pgvector`) fused with Reciprocal Rank Fusion over `Ready`, `is_published=True` chunks only. Repeat queries reuse a SHA-256-keyed cache scoped to `(firm_id, client_id, doc_scope, index_version, model_id, normalized_query)`; every newly published or deleted document increments `index_version` and deletes prior client cache entries so stale evidence cannot be served.
 - **Failure handling:** Valid uploads return `202` immediately with stable IDs; damaged files fail clearly without blocking sibling uploads; retries run with bounded exponential backoff (`max_attempts=3`) and idempotent generation staging.
+
+## Live Gemini Vision OCR Verification (Hard Scanned / Handwritten / Rotated Fixtures)
+
+Verified directly against `gemini-2.5-flash` + `gemini-embedding-001` (768-dim):
+
+| Fixture | Routing | Key Observed Output |
+|---|---|---|
+| `02_timber_handwritten_scan.pdf` (2 scanned pg) | `gemini_vision` × 2 | Extracted `Cedarline Timber Company`, `CT-205`, `05DEMOX0205T1ZX`, `Juniper Transit`, 24 rows, handwritten note `"Recheck freight - hold for review"`, and flagged critical `reconciliation_mismatch` (`273877.48` displayed vs `181642.48` / row sum `232036.00`) without altering values. |
+| `03_manufacturer_registration_scan.pdf` (1 scanned pg) | `gemini_vision` | Extracted `Arcbeam Rolling Works`, `05DEMOX0105A1ZX`, `2026-04-01`, and handwritten note `"Manufacturer copy - not the seller"`. |
+| `03_mixed_packet_handwritten_receiving_log.pdf` (2 mixed pg) | p.1 `pdfplumber+pymupdf`, p.2 `gemini_vision` | Routed digital cover and handwritten log independently; extracted `"Cross-check logger before closing case. No deadline noted here."` and flagged a crossed-out mark as `illegible_region`. |
+| `timber_invoice_handwritten_rotated.jpg` | `gemini_vision` | Auto-detected and corrected `270°` clockwise rotation, extracted `CT-205` (16 rows) and flagged the handwritten freight-hold note. |
+
+> **Observed resilience during live run:** When `gemini-2.5-flash` returned a transient HTTP `503`, retry/backoff recovered transparently with HTTP `200`. When free-tier `gemini-embedding-001` hit its 100 RPM / 30k TPM quota after consecutive dense documents, the pipeline degraded automatically to `local-hash-256` embeddings without failing any ingestion job.
 
 ## Known Limitation & Next Step
 

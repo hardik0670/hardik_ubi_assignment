@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-16T14:56:56.268979+00:00",
-  "mode": "offline_fallback",
+  "generated_at": "2026-12-18T08:42:23.685293+00:00",
+  "mode": "gemini",
   "total_checks": 9,
   "passed": 9,
   "failed": 0,

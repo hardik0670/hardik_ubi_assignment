@@ -341,6 +341,16 @@ Critical rules:
 """
 
 
+def _flatten_field_value(val: Any) -> str:
+    """Format dict/list field values cleanly as readable strings instead of Python repr."""
+    if isinstance(val, dict):
+        parts = [str(v).strip() for v in val.values() if v is not None and str(v).strip()]
+        return " | ".join(parts)
+    if isinstance(val, list):
+        return ", ".join(_flatten_field_value(x) for x in val if x is not None)
+    return str(val).strip()
+
+
 def _extract_vision_page(
     img_bytes: bytes,
     mime_type: str,
@@ -441,8 +451,9 @@ def _extract_vision_page(
                 ("parties", "gst_registrant", inv.get("gst_registrant"), "string"),
             ]
             for grp, fname, val, vtype in scalar_map:
-                if val is not None and str(val).strip() != "":
-                    anchor = inv.get("total_text_anchor") if fname == "displayed_total" else str(val)
+                flat_val = _flatten_field_value(val) if val is not None else ""
+                if flat_val:
+                    anchor = inv.get("total_text_anchor") if fname == "displayed_total" else flat_val
                     bbox = _normalize_bbox_input(inv.get("total_bbox")) if fname == "displayed_total" else None
                     if not bbox:
                         _, bbox = _find_anchor_bbox([page_data], anchor, page_number)
@@ -451,7 +462,7 @@ def _extract_vision_page(
                             page_number=page_number,
                             field_group=grp,
                             field_name=fname,
-                            field_value=str(val).strip(),
+                            field_value=flat_val,
                             value_type=vtype,
                             bbox=bbox,
                             text_anchor=str(anchor)[:200] if anchor else None,
